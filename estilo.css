@@ -172,3 +172,58 @@ input[type=color]{height:46px;padding:4px}
 
 @media(max-width:420px){.stats{grid-template-columns:1fr 1fr 1fr}.stat b{font-size:1.5rem}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ===== Visual liquid glass (Atlético Barreiraense) =====
+   Verde do clube, vidro fosco sobre um fundo vivo. A cor salva em "Identidade" continua valendo (troca --acc). */
+:root{
+  --bg:#dcece2;--card:rgba(255,255,255,.52);--sunk:rgba(255,255,255,.6);--ink:#10241a;--mut:#4d6357;--line:rgba(255,255,255,.8);
+  --acc:#2a8a55;--accink:#fff;--bar:rgba(42,138,85,.22);--okbg:rgba(225,243,232,.75);--warnbg:rgba(255,241,222,.8);
+  --r-sm:14px;--r:22px;--r-lg:28px;
+  --hi:rgba(255,255,255,.95);--edge:rgba(255,255,255,.75);--solid:#f3f8f5;
+  --shadow:0 16px 40px -16px rgba(20,60,38,.3);
+  --blob1:#5cc98c;--blob2:#8fd0f5;--blob3:#f39aa8;--blob4:#b9e6cb}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#06110b;--card:rgba(255,255,255,.06);--sunk:rgba(0,0,0,.24);--ink:#eef6f1;--mut:#9fb5a8;--line:rgba(255,255,255,.13);
+  --acc:#5ccf8f;--accink:#05150c;--bar:rgba(92,207,143,.25);--okbg:rgba(23,52,38,.7);--warnbg:rgba(58,42,20,.7);
+  --hi:rgba(255,255,255,.24);--edge:rgba(255,255,255,.14);--solid:#0d1d15;--shadow:0 18px 44px -16px rgba(0,0,0,.7);
+  --blob1:#2f8f5b;--blob2:#1d5c8a;--blob3:rgba(200,16,46,.55);--blob4:#14553a}}
+:root[data-theme="dark"]{
+  --bg:#06110b;--card:rgba(255,255,255,.06);--sunk:rgba(0,0,0,.24);--ink:#eef6f1;--mut:#9fb5a8;--line:rgba(255,255,255,.13);
+  --acc:#5ccf8f;--accink:#05150c;--bar:rgba(92,207,143,.25);--okbg:rgba(23,52,38,.7);--warnbg:rgba(58,42,20,.7);
+  --hi:rgba(255,255,255,.24);--edge:rgba(255,255,255,.14);--solid:#0d1d15;--shadow:0 18px 44px -16px rgba(0,0,0,.7);
+  --blob1:#2f8f5b;--blob2:#1d5c8a;--blob3:rgba(200,16,46,.55);--blob4:#14553a}
+html{background:var(--bg)}
+body{background:transparent;-webkit-font-smoothing:antialiased}
+body:before{content:"";position:fixed;inset:-20vmax;z-index:-2;pointer-events:none;background:
+  radial-gradient(40vmax 40vmax at 18% 18%,var(--blob1),transparent 62%),
+  radial-gradient(36vmax 36vmax at 88% 12%,var(--blob2),transparent 60%),
+  radial-gradient(30vmax 30vmax at 78% 88%,var(--blob3),transparent 62%),
+  radial-gradient(46vmax 46vmax at 22% 92%,var(--blob4),transparent 60%),var(--bg);
+  opacity:.9;animation:lg-drift 38s ease-in-out infinite alternate}
+body:after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:url(escudo.webp) center 58%/min(52vmin,480px) no-repeat;opacity:.06}
+@keyframes lg-drift{to{transform:translate3d(-3vmax,2vmax,0) rotate(4deg) scale(1.05)}}
+/* barra do topo em pílula de vidro */
+.bar0{background:transparent;border-bottom:0;backdrop-filter:none;-webkit-backdrop-filter:none}
+.bar0 .in{margin:10px auto 0;max-width:744px;width:calc(100% - 16px);padding:8px 10px 8px 14px;border-radius:999px;border:1px solid var(--edge);
+  background:linear-gradient(155deg,rgba(255,255,255,.14),rgba(255,255,255,.04)),color-mix(in srgb,var(--solid) 80%,transparent);
+  -webkit-backdrop-filter:blur(28px) saturate(190%);backdrop-filter:blur(28px) saturate(190%);box-shadow:inset 0 1px 0 var(--hi),var(--shadow)}
+.brand img{height:40px;border-radius:0;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
+/* superfícies de vidro */
+.card,.cg,.por,.stat,.tab,.ico,.ghost,.sair,.train{border-color:var(--edge);
+  -webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%)}
+.card,.cg,.por,.stat{background-image:linear-gradient(155deg,rgba(255,255,255,.12),rgba(255,255,255,0) 45%);box-shadow:inset 0 1px 0 var(--hi),var(--shadow)}
+.warn,.okmsg{-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:inset 0 1px 0 var(--hi)}
+/* botões em pílula */
+.btn,.ghost{border-radius:999px}
+.ghost,.ico,.tab,.sair{background-image:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.03));box-shadow:inset 0 1px 0 var(--hi),0 4px 14px -8px rgba(0,0,0,.45)}
+.btn{background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 82%,#fff),var(--acc) 55%,color-mix(in srgb,var(--acc) 80%,#000));border-color:rgba(255,255,255,.35);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -2px 6px rgba(0,0,0,.15),0 10px 24px -10px var(--acc)}
+.tab[aria-selected="true"]{background:var(--acc);color:var(--accink);border-color:rgba(255,255,255,.35)}
+input,textarea,select{border:1px solid var(--edge);box-shadow:inset 0 1px 3px rgba(0,0,0,.12)}
+input:focus,textarea:focus,select:focus{box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 22%,transparent)}
+.chip{background:var(--bar)}
+/* urna: moldura com reflexo de vidro */
+.urna{box-shadow:0 24px 50px -18px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.8)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :root{--card:#fff;--sunk:#f3f5f8}:root[data-theme="dark"]{--card:#13241b;--sunk:#0e1b14}
+  .bar0 .in{background:var(--solid)}}
