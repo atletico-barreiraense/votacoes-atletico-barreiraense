@@ -1,4 +1,4 @@
-// Regras de apuração: funções puras, sem Firebase nem tela (testadas em testes/apuracao.test.mjs).
+// Regras de apuração: funções puras, sem Firebase nem tela (testadas em apuracao.test.mjs).
 // c = configuração da votação; t = resultado de tally(); r = turno.
 export function pct(n,t){return t?(n*100/t).toFixed(1).replace('.',',')+'%':'0%';}
 export function pl(n,a,b){return n+' '+(n===1?a:b);}

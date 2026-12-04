@@ -576,7 +576,7 @@ function resultsN(c){
  return p;
 }
 function body(){
- if(S.auth==='cfg')return note('Falta configurar o Firebase. Abra o README e cole as chaves do seu projeto no arquivo js/config.js.');
+ if(S.auth==='cfg')return note('Falta configurar o Firebase. Abra o README e cole as chaves do seu projeto no arquivo config.js.');
  if(S.auth==='load')return note('Carregando…');
  if(S.auth==='out')return [h('div',{class:'hero'},h('h1',{},'Entre para votar'),h('p',{class:'lede'},'Use a conta Google do e-mail que você passou ao organizador. Só quem está na lista de eleitores consegue entrar.')),S.msg&&warn(S.msg),h('button',{class:'btn',onclick:signIn},'Entrar com Google')];
  if(S.auth==='denied')return h('div',{class:'card'},h('h1',{},'E-mail não autorizado'),h('p',{class:'mut'},(S.email||'')+' não está na lista de eleitores. Fale com o organizador.'),h('button',{class:'ghost',onclick:signOutFn},'Sair'));
