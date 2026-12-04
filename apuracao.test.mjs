@@ -1,7 +1,7 @@
-// Testes das regras de apuração. Rode com:  node --test testes/
+// Testes das regras de apuração. Rode com:  npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {tally, finalistsFrom, irv, propResult, winnersOf, resText, all} from '../js/apuracao.js';
+import {tally, finalistsFrom, irv, propResult, winnersOf, resText, all} from './apuracao.js';
 
 const cand = (n, sigla = '') => ({n, name: 'C' + n, sigla, party: '', vice: '', photo: null});
 const cfg = (extra) => Object.assign({question: 'Teste', expected: 15, status: 'closed', round: 1, seats: 1, votes: 1}, extra);
