@@ -594,7 +594,7 @@ function body(){
 function render(){try{syncBallots();}catch(e){}var b;try{b=body();}catch(e){b=warn('Erro: '+e.message);}
  var bn=(S.brand&&S.brand.name)||'Urna do clube',dk=darkNow();
  var top=h('header',{class:'bar0'},h('div',{class:'in'},
-  h('button',{class:'brand',onclick:goHome,'aria-label':'Início'},S.brand&&S.brand.logo?h('img',{src:S.brand.logo,alt:''}):I('ballot'),h('b',{},bn)),
+  h('button',{class:'brand',onclick:goHome,'aria-label':'Início'},h('img',{src:(S.brand&&S.brand.logo)||'escudo.webp',alt:''}),h('b',{},bn)),
   S.admin&&S.auth==='in'?h('button',{class:'ico','aria-label':'Painel do organizador',title:'Painel do organizador',onclick:function(){openPanel();}},I('gear')):'',
   h('button',{class:'ico','aria-label':dk?'Usar tema claro':'Usar tema escuro',title:dk?'Tema claro':'Tema escuro',onclick:toggleTheme},I(dk?'sun':'moon')),
   h('button',{class:'ico','aria-label':'Aumentar o tamanho do texto',title:'Tamanho do texto',onclick:function(){S.zoom=((S.zoom||0)+1)%3;document.documentElement.style.zoom=['1','1.15','1.3'][S.zoom];render();}},I('text')),
