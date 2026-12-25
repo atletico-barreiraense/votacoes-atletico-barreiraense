@@ -14,17 +14,20 @@ export function all(c){return c.cands.map(function(_,i){return i;});}
 /* som */
 // votersN: número de votantes do turno vindo do resumo (meta/sum); se ausente, conta pelos registros em vdocs.
 export function tally(c,r,ballots,vdocs,votersN){
- var counts=c.cands.map(function(){return 0;}),bad=0,total=0,bl=0,nu=0,pv=(c.mode==='prop'?parties(c).map(function(){return 0;}):[]),rb=[];
+ // Cédula adulterada (opção que não existe) conta como nulo: uma pessoa sozinha não pode anular a votação de todos.
+ // Com mais de um voto por eleitor, os votos da mesma pessoa ocupam posições seguidas (seq): repetir o candidato também vira nulo.
+ var seen={},rep=function(b){if(nv(c)<2||c.mode==='rank'||!b.seq)return false;var k=Math.floor((b.seq-1)/nv(c))+':'+b.choice;if(seen[k])return true;seen[k]=true;return false;};
+ var counts=c.cands.map(function(){return 0;}),total=0,bl=0,nu=0,pv=(c.mode==='prop'?parties(c).map(function(){return 0;}):[]),rb=[];
  ballots.forEach(function(b){
   if((b.round||1)!==r||(b.eid||0)!==(c.eid||0))return;total++;
   if(Array.isArray(b.ranks)){var rk=[];b.ranks.forEach(function(i){if(typeof i==='number'&&i>=0&&counts[i]!==undefined&&rk.indexOf(i)<0)rk.push(i);});if(rk.length){rb.push(rk);counts[rk[0]]++;}else bl++;}
-  else if(b.choice===-1)bl++;else if(b.choice===-2)nu++;
+  else if(b.choice===-1)bl++;else if(b.choice===-2||rep(b))nu++;
   else if(c.mode==='prop'&&b.choice>=100&&pv[b.choice-100]!==undefined)pv[b.choice-100]++;
-  else if(typeof b.choice==='number'&&counts[b.choice]!==undefined&&(r===1||(c.finalists||[]).indexOf(b.choice)>=0))counts[b.choice]++;else bad++;
+  else if(typeof b.choice==='number'&&counts[b.choice]!==undefined&&(r===1||(c.finalists||[]).indexOf(b.choice)>=0))counts[b.choice]++;else nu++;
  });
  var k=vkey(c,r),voters=(typeof votersN==='number')?votersN:vdocs.filter(function(d){return d.data[k]===true||(!c.eid&&r===1&&d.data.voted===true);}).length;
  var blank=bl+nu;
- return {counts:counts,pv:pv,rb:rb,total:total,bl:bl,nu:nu,blank:blank,base:(c.blankCounts?total:total-blank),voters:voters,max:Math.max.apply(null,counts),invalid:(total>voters*(c.mode==='rank'?1:nv(c))||total>c.expected*(c.mode==='rank'?1:nv(c))||bad>0)};
+ return {counts:counts,pv:pv,rb:rb,total:total,bl:bl,nu:nu,blank:blank,base:(c.blankCounts?total:total-blank),voters:voters,max:Math.max.apply(null,counts),invalid:(total>voters*(c.mode==='rank'?1:nv(c))||total>c.expected*(c.mode==='rank'?1:nv(c)))};
 }
 export function finalistsFrom(t){
  var idx=t.counts.map(function(_,i){return i;}).sort(function(a,b){return t.counts[b]-t.counts[a];});

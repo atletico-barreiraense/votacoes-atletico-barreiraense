@@ -103,3 +103,21 @@ test('conferência usa o resumo (votantes do turno) quando informado', () => {
   assert.equal(tally(c, 1, ballots, [], 1).invalid, true);
 });
 
+
+test('cédula adulterada conta como nulo e não anula a votação dos outros', () => {
+  const c = cfg({cands: [cand('11'), cand('22')]});
+  const t = apura(c, [0, 0, 0, 1, 150, 7, 100]);
+  assert.equal(t.invalid, false);
+  assert.equal(t.nu, 3);
+  assert.deepEqual(winnersOf(c, t), [0]);
+});
+
+test('dois votos no mesmo candidato pela mesma pessoa: o segundo vira nulo', () => {
+  const c = cfg({seats: 2, votes: 2, cands: [cand('11'), cand('22'), cand('33')]});
+  const ballots = [2, 2, 0, 1, 0, 1, -1, -1].map((choice, i) => ({round: 1, choice, seq: i + 1}));
+  const t = tally(c, 1, ballots, [], 4);
+  assert.deepEqual(t.counts, [2, 2, 1]);
+  assert.equal(t.nu, 1);
+  assert.equal(t.bl, 2);
+  assert.equal(t.invalid, false);
+});
