@@ -87,3 +87,19 @@ export function resText(c,t,idx){
  return lead.length===1?'Resultado final: '+nm(lead[0]):c.draws&&c.draws.f?'Resultado final (sorteio): '+nm(c.draws.f.winners[0]):'Empate: '+lead.map(nm).join(' / ');
 }
 export function vkey(c,r){return c.eid?'e'+c.eid+'r'+r:'r'+r;}
+
+/* voto secreto (fmt 2): o banco guarda só o total de cada opção, nunca um voto sozinho */
+// Opções válidas do turno, zeradas: c0, c1... (candidatos), p0... (partidos), b (branco) e n (nulo). Na ranqueada nasce vazio.
+export function zeroTot(c,r,fin){var o={};if(c.mode==='rank')return o;
+ c.cands.forEach(function(_,i){if(r===1||(fin||[]).indexOf(i)>=0)o['c'+i]=0;});
+ if(c.mode==='prop')parties(c).forEach(function(_,i){o['p'+i]=0;});o.b=0;o.n=0;return o;}
+export function totKey(ch){return ch===-1?'b':ch<0?'n':ch>=100?'p'+(ch-100):'c'+ch;}
+export function rankKey(rk){var u=rk.filter(function(x,i){return x>=0&&rk.indexOf(x)===i;});return u.length?u.join('_'):'b';}
+// Desfaz os totais em cédulas sem dono, para a apuração usar as mesmas contas de sempre.
+export function fromTot(c,r,d){var out=[];Object.keys(d||{}).sort().forEach(function(k){
+  var one=c.mode==='rank'?{round:r,ranks:k==='b'?[-1]:k.split('_').map(Number)}:{round:r,choice:k==='b'?-1:k==='n'?-2:k[0]==='p'?100+Number(k.slice(1)):Number(k.slice(1))};
+  for(var i=0;i<d[k];i++)out.push(one);});return out;}
+// Converte cédulas antigas em totais (mesmo resultado de tally).
+export function toTot(c,r,ballots){var o=zeroTot(c,r,c.finalists),t=tally(c,r,ballots,[],0);
+ if(c.mode==='rank'){t.rb.forEach(function(rk){var k=rk.join('_');o[k]=(o[k]||0)+1;});if(t.blank)o.b=t.blank;return o;}
+ t.counts.forEach(function(n,i){if(n)o['c'+i]=n;});t.pv.forEach(function(n,i){if(n)o['p'+i]=n;});o.b=t.bl;o.n=t.nu;return o;}

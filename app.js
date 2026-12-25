@@ -1,10 +1,10 @@
 // Interface da Urna do clube: telas, urna, painel do organizador e integração com o Firebase.
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import {getFirestore,doc,getDoc,setDoc,updateDoc,deleteDoc,addDoc,collection,onSnapshot,writeBatch,getDocs} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {getFirestore,doc,getDoc,setDoc,updateDoc,deleteDoc,addDoc,collection,onSnapshot,writeBatch,getDocs,increment} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 import {FIREBASE,ADMIN_EMAIL} from './config.js';
-import {pct,pl,rnd,nd,nv,norm,inRound,all,tally as tallyOf,finalistsFrom,irv,parties,partyIdx,propResult,winnersOf,resText,vkey} from './apuracao.js';
+import {pct,pl,rnd,nd,nv,norm,inRound,all,tally as tallyOf,finalistsFrom,irv,parties,partyIdx,propResult,winnersOf,resText,vkey,zeroTot,totKey,rankKey,fromTot,toTot} from './apuracao.js';
 
 const app0=initializeApp(FIREBASE),auth=getAuth(app0),fdb=getFirestore(app0);
 const snapDoc=function(s){return {exists:s.exists(),data:function(){return s.data();}};};
@@ -50,7 +50,24 @@ function beepKey(){tone(1000,0,.07);}
 function beepDone(){tone(1500,0,.1);tone(1500,.16,.1);tone(1500,.32,1.2,.08);}
 
 /* apuração */
-function tally(c,r){return tallyOf(c,r,S.ballots,S.vdocs,S.sum?(S.sum['v'+r]||0):null);}
+function tally(c,r){var n=S.sum?(S.sum['v'+r]||0):null;
+ // Na votação antiga, cada eleitor só enxerga o próprio registro: usa o número de cédulas como número de votantes.
+ if(S.cid==='__old'&&!S.admin)n=S.ballots.filter(function(b){return (b.round||1)===r&&(b.eid||0)===(c.eid||0);}).length;
+ return tallyOf(c,r,S.ballots,S.vdocs,n);}
+function secret(c){return !!c&&c.fmt===2;}
+// Voto secreto: soma 1 no total da opção, sem guardar quem escolheu o quê nem a ordem de chegada.
+async function sendVote(cid,c,r,list){
+ var k='r'+r,flag={};flag[k]=true;var vref=doc(fdb,VP(cid),S.uid);
+ for(var tent=0;;tent++){
+  var own=await getDoc(vref);if(own.exists()&&own.data()[k]===true)return;
+  var b=writeBatch(fdb),up={b:increment(c.mode==='rank'?1:list.length)},tot={};up['v'+r]=increment(1);
+  if(c.mode==='rank'){var rk=rankKey(list);tot[rk]=increment(1);b.set(doc(fdb,TP(cid),'vez'),{k:rk});}
+  else{var n={};list.forEach(function(ch){var x=totKey(ch);n[x]=(n[x]||0)+1;});Object.keys(n).forEach(function(x){tot[x]=increment(n[x]);});}
+  b.update(doc(fdb,SP(cid)),up);b.update(doc(fdb,TP(cid),'t'+r),tot);
+  if(own.exists())b.update(vref,flag);else b.set(vref,flag);
+  try{await b.commit();return;}catch(e){if(tent>=2||(e&&e.code==='permission-denied'))throw e;await new Promise(function(ok){setTimeout(ok,250+Math.random()*700);});}
+ }
+}
 function hasVoted(r){if(S.cid==='__train')return !!S.trainDone;var k=vkey(S.cfg,r);return S.vdocs.some(function(d){return d.id===S.uid&&(d.data[k]===true||(!S.cfg.eid&&r===1&&d.data.voted===true));});}
 function candOf(c,d){for(var i=0;i<c.cands.length;i++)if(c.cands[i].n===d&&inRound(c,i))return i;return -1;}
 function cur(c){if(S.mode==='b')return -1;if(c.mode==='prop'&&S.digits.length===2){var pi=partyIdx(c,S.digits);if(pi>=0)return 100+pi;}if(S.digits.length<nd(c))return null;var i=candOf(c,S.digits);return i<0?-2:i;}
@@ -71,6 +88,7 @@ async function vote(list){
  if(S.cid==='__train'){S.busy=true;render();setTimeout(function(){S.busy=false;S.trainDone=true;S.digits='';S.mode='';S.picks=[];render();},500);return;}
  var c=S.cfg,r=rnd(c);S.busy=true;S.msg='';render();
  try{
+  if(secret(c)){await sendVote(S.cid,c,r,list);S.digits='';S.mode='';S.picks=[];S.busy=false;return render();}
   var cid=S.cid,k='r'+r,flag={};flag[k]=true;
   var cards=c.mode==='rank'?[{round:r,ranks:list}]:list.map(function(ch){return {round:r,choice:ch};});
   for(var tent=0;;tent++){
@@ -144,7 +162,7 @@ function setup(){
  });
  return [h('div',{class:'card'},h('p',{class:'q'},'Nova votação'),h('button',{class:'ghost',onclick:function(){D.c=[{n:'1',name:'Sim',party:'',sigla:'',vice:'',bio:'',photo:null},{n:'2',name:'Não',party:'',sigla:'',vice:'',bio:'',photo:null}];D.s='1';D.v='1';D.m='maj';render();}},'Usar modelo Sim / Não (plebiscito)'),
   h('label',{},'Cargo ou pergunta'),q,h('label',{},'Número de votantes esperados'),n,h('label',{},'Tipo de votação'),md,h('label',{},'Vagas (1 = cargo único, com 2º turno; mais de 1 = os mais votados são eleitos)'),sv,h('label',{},'Votos por eleitor (ex.: senadores com 2 vagas = 2 votos, em candidatos diferentes)'),vt,h('label',{},'Abre em (opcional; vazio = já aberta)'),dtIn(D,'o'),h('label',{},'Fecha em (opcional; vazio = você encerra manualmente)'),dtIn(D,'f'),h('p',{class:'mut'},S.allowedList.length+' eleitores cadastrados. Para adicionar ou remover, use "Gerenciar eleitores" na tela inicial.'),
-  h('label',{style:'display:block;margin:0 0 12px'},h('input',{type:'checkbox',checked:D.b,style:'width:auto;margin:0 8px 0 0',onchange:function(e){D.b=e.target.checked;}}),'Votos em branco/nulos entram no cálculo dos 50% (se desmarcado, contam só os válidos)'),h('label',{style:'display:block;margin:0 0 12px'},h('input',{type:'checkbox',checked:D.lv,style:'width:auto;margin:0 8px 0 0',onchange:function(e){D.lv=e.target.checked;}}),'Mostrar resultado parcial ao vivo (boca de urna) para quem já votou'),
+  h('label',{style:'display:block;margin:0 0 12px'},h('input',{type:'checkbox',checked:D.b,style:'width:auto;margin:0 8px 0 0',onchange:function(e){D.b=e.target.checked;}}),'Votos em branco/nulos entram no cálculo dos 50% (se desmarcado, contam só os válidos)'),h('label',{style:'display:block;margin:0 0 12px'},h('input',{type:'checkbox',checked:D.lv,style:'width:auto;margin:0 8px 0 0',onchange:function(e){D.lv=e.target.checked;}}),'Mostrar resultado parcial ao vivo (boca de urna) para quem já votou. Enfraquece o sigilo: quem acompanha vê o total mudar a cada voto'),
   rl),
   list,D.c.length<40&&h('button',{class:'ghost',onclick:function(){D.c.push({name:'',n:nextNum(),photo:null});render();}},'Adicionar candidato'),
   S.msg&&warn(S.msg),h('button',{class:'btn',onclick:openVote},'Abrir 1º turno'),h('button',{class:'ghost',onclick:function(){S.setup=false;S.editId=null;S.msg='';if(S.admin){S.panel=true;S.ptab='v';}render();}},'Cancelar')];
@@ -163,8 +181,10 @@ async function openVote(){
  if(D.m==='prop'){var pm={},bad=false;D.c.forEach(function(x){var pre=x.n.slice(0,2),sg=(x.sigla||'').trim();if(!sg||len<3||(pm[pre]&&pm[pre]!==sg))bad=true;pm[pre]=sg;});var sgs=Object.keys(pm).map(function(k){return pm[k];});if(bad||sgs.length!==new Set(sgs).size||sv<2||vt!==1){S.msg='Proporcional: cada candidato precisa de sigla e de número com 3 ou mais dígitos, começando pelos 2 dígitos do partido (mesma sigla = mesmo prefixo); vagas ≥ 2 e 1 voto por eleitor.';return render();}}
  try{
   var id=S.editId||'c'+Date.now().toString(36);
-  if(S.editId&&(await getDocs(collection(fdb,BP(id)))).size>0){S.msg='Já existem votos nesta votação, então não dá mais para editá-la. Cancele e use Apagar esta votação se quiser recomeçar.';return render();}
-  var nb=writeBatch(fdb);nb.set(doc(fdb,SP(id)),{b:0,v1:0,v2:0});nb.set(doc(fdb,P(id)),{question:D.q.trim(),cands:D.c.map(function(x){return {n:x.n,name:x.name.trim(),party:(x.party||'').trim(),sigla:(x.sigla||'').trim(),vice:(x.vice||'').trim(),bio:(x.bio||'').trim(),photo:x.photo||null};}),expected:n,status:'open',round:1,seats:sv,votes:D.m==='rank'?Math.min(D.c.length,5):vt,mode:D.m==='prop'?'prop':D.m==='rank'?'rank':'maj',live:!!D.lv,digits:len,opensAt:ts(D.o),closesAt:ts(D.f),blankCounts:!!D.b,created:Date.now()});await nb.commit();
+  var sm0=S.editId?await getDoc(doc(fdb,SP(id))):null;
+  if(sm0&&sm0.exists()&&sm0.data().b>0){S.msg='Já existem votos nesta votação, então não dá mais para editá-la. Cancele e use Apagar esta votação se quiser recomeçar.';return render();}
+  var nb=writeBatch(fdb),cf={fmt:2,question:D.q.trim(),cands:D.c.map(function(x){return {n:x.n,name:x.name.trim(),party:(x.party||'').trim(),sigla:(x.sigla||'').trim(),vice:(x.vice||'').trim(),bio:(x.bio||'').trim(),photo:x.photo||null};}),expected:n,status:'open',round:1,seats:sv,votes:D.m==='rank'?Math.min(D.c.length,5):vt,mode:D.m==='prop'?'prop':D.m==='rank'?'rank':'maj',live:!!D.lv,digits:len,opensAt:ts(D.o),closesAt:ts(D.f),blankCounts:!!D.b,created:Date.now()};
+  nb.set(doc(fdb,SP(id)),{b:0,v1:0,v2:0});nb.set(doc(fdb,P(id)),cf);nb.set(doc(fdb,TP(id),'t1'),zeroTot(cf,1));await nb.commit();
   S.setup=false;S.editId=null;S.msg='';openCargo(id);
  }catch(e){S.msg='Não foi possível abrir a votação ('+errTxt(e)+').';render();}
 }
@@ -173,7 +193,8 @@ async function reconf(){var c=S.cfg;
  S.editId=S.cid;stop();S.cid=null;S.cfg=null;S.setup=true;S.msg='';render();}
 async function newVote(){
  try{var b=writeBatch(fdb),id=S.cid;
-  (await getDocs(collection(fdb,BP(id)))).forEach(function(d){b.delete(d.ref);});
+  if(secret(S.cfg))['t1','t2','vez'].forEach(function(x){b.delete(doc(fdb,TP(id),x));});
+  else (await getDocs(collection(fdb,BP(id)))).forEach(function(d){b.delete(d.ref);});
   (await getDocs(collection(fdb,VP(id)))).forEach(function(d){b.delete(d.ref);});
   if(SP(id))b.delete(doc(fdb,SP(id)));b.delete(doc(fdb,P(id)));await b.commit();S.confirm='';S.msg='';
  }catch(e){S.msg='Não foi possível apagar ('+errTxt(e)+').';S.confirm='';render();}
@@ -184,7 +205,8 @@ async function closeVote(){
 }
 async function startRound2(){
  var c=S.cfg,f=finalistsFrom(tally(c,1));
- try{await db.doc(P(S.cid)).update({round:2,status:'open',finalists:f,opensAt:ts(S.r2o),closesAt:ts(S.r2f)});}
+ try{var b=writeBatch(fdb);if(secret(c))b.set(doc(fdb,TP(S.cid),'t2'),zeroTot(c,2,f));
+  b.update(doc(fdb,P(S.cid)),{round:2,status:'open',finalists:f,opensAt:ts(S.r2o),closesAt:ts(S.r2f)});await b.commit();}
  catch(e){S.msg='Não foi possível abrir o 2º turno ('+errTxt(e)+').';render();}
 }
 
@@ -196,9 +218,9 @@ function openView(c){
  else{
   if(r===2)p.push(note('Nenhuma opção passou de 50% no 1º turno. Neste turno votam apenas as mais votadas.'));
   p.push(h('h1',{},c.question),h('div',{class:'ufoot'},h('button',{class:'sair',onclick:function(){S.showC=!S.showC;render();}},I('people'),S.showC?'Ocultar candidatos':'Conheça os candidatos'),(c.opensAt||c.closesAt)?h('button',{class:'sair',onclick:function(){ics(c);}},I('cal'),'Adicionar à agenda'):'',h('button',{class:'sair','aria-pressed':String(!S.mute),onclick:function(){S.mute=!S.mute;render();}},I(S.mute?'mute':'sound'),S.mute?'Som desligado':'Som ligado')));if(S.showC)p.push(candsCard(c));
-  p.push(phase(c)==='wait'?waitCard(c):urna(c),h('p',{class:'mut'},'Também funciona pelo teclado: números, Enter (confirma), Backspace (corrige) e B (branco). Votos em branco/nulos '+(c.blankCounts?'entram':'não entram')+' no cálculo dos 50%. O voto é secreto e não pode ser alterado.'));
+  p.push(phase(c)==='wait'?waitCard(c):urna(c),h('p',{class:'mut'},'Também funciona pelo teclado: números, Enter (confirma), Backspace (corrige) e B (branco). Votos em branco/nulos '+(c.blankCounts?'entram':'não entram')+' no cálculo dos 50%. '+(secret(c)?'O voto é secreto: o site guarda só o total de cada opção, nunca o seu voto. Ele não pode ser alterado.':'O voto é secreto e não pode ser alterado.')));
  }
- if(c.live&&(hasVoted(r)||S.admin))p.push(h('div',{class:'card'},h('p',{class:'q'},'Boca de urna (parcial)'),h('p',{class:'mut'},'Contagem provisória, sem valor oficial. Muda a cada voto.')),bars(c,t,r===2?c.finalists:all(c)));
+ if(c.live&&(hasVoted(r)||(S.admin&&!secret(c))))p.push(h('div',{class:'card'},h('p',{class:'q'},'Boca de urna (parcial)'),h('p',{class:'mut'},'Contagem provisória, sem valor oficial. Muda a cada voto.')),bars(c,t,r===2?c.finalists:all(c)));
  p.push(h('p',{class:'mut'},t.voters+' de '+c.expected+' eleitores já votaram neste turno.'));
  if(S.admin&&S.cid!=='__train'){
   var a=h('div',{class:'card'},h('p',{class:'mut'},'Painel do organizador'));
@@ -252,7 +274,7 @@ function results(c){if(c.mode==='rank')return resultsR(c);if(c.mode==='prop')ret
  return p;
 }
 
-var P=function(id){return id==='__old'?'config/main':'cargos/'+id;},VP=function(id){return id==='__old'?'voters':'cargos/'+id+'/voters';},BP=function(id){return id==='__old'?'ballots':'cargos/'+id+'/ballots';},SP=function(id){return id==='__old'?null:'cargos/'+id+'/meta/sum';};
+var P=function(id){return id==='__old'?'config/main':'cargos/'+id;},VP=function(id){return id==='__old'?'voters':'cargos/'+id+'/voters';},BP=function(id){return id==='__old'?'ballots':'cargos/'+id+'/ballots';},SP=function(id){return id==='__old'?null:'cargos/'+id+'/meta/sum';},TP=function(id){return 'cargos/'+id+'/totais';};
 function save(cv,name){cv.toBlob(function(bl){var f=new File([bl],name,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:name}).catch(function(){});}else{var a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download=name;a.click();}});}
 function diploma(c,i){
  var d=c.cands[i],W=1000,H=700,cv=document.createElement('canvas');cv.width=W;cv.height=H;var x=cv.getContext('2d'),bn=(S.brand&&S.brand.name)||'Urna do clube';
@@ -514,21 +536,55 @@ function subList(){
  if(S.admin){db.collection('allowed').onSnapshot(function(s){S.allowedList=s.docs.map(function(d){return d.id;});render();},function(){});db.collection('members').onSnapshot(function(s){S.members=s.docs.map(function(d){return Object.assign({uid:d.id},d.data());});render();},function(){});}
  db.doc('config/main').onSnapshot(function(s){S.old=s.exists?norm(s.data()):null;if(S.old&&S.admin)subTurn('__old');render();},function(){});
 }
-function stop(){unsubs.forEach(function(f){f();});unsubs=[];if(typeof bSub!=='undefined'&&bSub){bSub.off();bSub=null;}}
+function stop(){syncTotals(null);unsubs.forEach(function(f){f();});unsubs=[];if(typeof bSub!=='undefined'&&bSub){bSub.off();bSub=null;}}
 function openCargo(id){
- stop();S.cid=id;S.cfg=null;S.cfgLoaded=false;S.vdocs=[];S.ballots=[];S.sum=null;S.digits='';S.mode='';S.picks=[];S.confirm='';S.msg='';S.lastRound=1;
+ stop();S.cid=id;S.cfg=null;S.cfgLoaded=false;S.vdocs=[];S.ballots=[];S.tot={};S.sum=null;S.digits='';S.mode='';S.picks=[];S.confirm='';S.msg='';S.lastRound=1;
  unsubs.push(db.doc(P(id)).onSnapshot(function(s){S.cfg=s.exists?norm(s.data()):null;S.cfgLoaded=true;if(!S.cfg){stop();S.cid=null;}render();},err));
  if(SP(id))unsubs.push(db.doc(SP(id)).onSnapshot(function(s){S.sum=s.exists?s.data():null;render();},function(){}));
  // Lista de votantes: o administrador lê todos; cada eleitor lê só o próprio registro.
- if(S.admin||id==='__old')unsubs.push(db.collection(VP(id)).onSnapshot(function(s){S.vdocs=s.docs.map(function(d){return {id:d.id,data:d.data()};});render();},err));
+ if(S.admin)unsubs.push(db.collection(VP(id)).onSnapshot(function(s){S.vdocs=s.docs.map(function(d){return {id:d.id,data:d.data()};});render();},err));
  else if(S.uid)unsubs.push(db.doc(VP(id)+'/'+S.uid).onSnapshot(function(s){S.vdocs=s.exists?[{id:S.uid,data:s.data()}]:[];render();},function(){}));
  render();
 }
 // As cédulas só ficam legíveis depois do encerramento (ou na boca de urna, para quem já votou).
 // Assina quando a regra libera e cancela quando deixa de liberar; se o servidor ainda negar, tenta de novo.
 var bSub=null,bWait=null;
-function ballotsAllowed(){var c=S.cfg;if(!c||!S.cid||S.cid==='__train')return false;return S.admin||S.cid==='__old'||isFin(c)||(!!c.live&&hasVoted(rnd(c)));}
+function ballotsAllowed(){var c=S.cfg;if(!c||!S.cid||S.cid==='__train'||secret(c))return false;return S.admin||S.cid==='__old'||isFin(c)||(!!c.live&&hasVoted(rnd(c)));}
+// Totais do voto secreto: o 1º turno abre quando acaba (ou quando o 2º começa); com boca de urna, para quem já votou.
+var tSub={},tWait=null;
+function syncTotals(c){
+ var id=S.cid,r=c?rnd(c):0,see=!!c&&secret(c)&&(isFin(c)||(!!c.live&&!S.busy&&hasVoted(r)));
+ [1,2].forEach(function(n){
+  var want=!!c&&secret(c)&&n<=r&&(see||n<r),x=tSub[n];
+  if(x&&!want){x();delete tSub[n];}
+  if(want&&!x&&!tWait){var dead=false,off=db.doc(TP(id)+'/t'+n).onSnapshot(function(s){if(dead||S.cid!==id)return;S.tot=S.tot||{};S.tot[n]=s.exists?s.data():null;S.ballots=fromTot(S.cfg,1,S.tot[1]).concat(fromTot(S.cfg,2,S.tot[2]));render();},
+    function(){if(dead)return;delete tSub[n];if(!tWait)tWait=setTimeout(function(){tWait=null;render();},4000);});
+   tSub[n]=function(){dead=true;off();S.tot=S.tot||{};S.tot[n]=null;S.ballots=S.cfg?fromTot(S.cfg,1,S.tot[1]).concat(fromTot(S.cfg,2,S.tot[2])):[];};}
+ });
+}
+// Votações antigas já encerradas: troca as cédulas uma a uma pelo total de cada opção.
+async function convert(){
+ var id=S.cid,c=S.cfg;S.msg='';
+ try{
+  var refs=[],bs=[];(await getDocs(collection(fdb,BP(id)))).forEach(function(d){refs.push(d.ref);bs.push(d.data());});
+  var tots=[toTot(c,1,bs)];if(rnd(c)===2)tots.push(toTot(c,2,bs));
+  var same=tots.every(function(t,i){var r=i+1,x=tallyOf(c,r,bs,[],0),y=tallyOf(c,r,fromTot(c,r,t),[],0);return x.total===y.total&&x.blank===y.blank&&String(x.counts)===String(y.counts)&&String(x.pv)===String(y.pv);});
+  if(!same)throw {code:'os totais não bateram, nada foi mudado'};
+  var b=writeBatch(fdb);tots.forEach(function(t,i){b.set(doc(fdb,TP(id),'t'+(i+1)),t);});b.update(doc(fdb,P(id)),{fmt:2});
+  refs.splice(0,400).forEach(function(x){b.delete(x);});await b.commit();
+  while(refs.length){b=writeBatch(fdb);refs.splice(0,400).forEach(function(x){b.delete(x);});await b.commit();}
+  S.confirm='';render();
+ }catch(e){S.msg='Não foi possível converter ('+errTxt(e)+').';S.confirm='';render();}
+}
+function convCard(c){
+ if(!S.admin||secret(c)||S.cid==='__old'||S.cid==='__train')return '';
+ var a=h('div',{class:'card'},h('p',{class:'q'},'Proteger o sigilo desta votação'),h('p',{class:'mut'},'Ela é do formato antigo e guarda os votos na ordem em que chegaram, sem nome. Dá para trocar essas cédulas só pelo total de cada opção. O resultado não muda.'));
+ if(S.confirm!=='conv')a.append(h('button',{class:'ghost',onclick:function(){S.confirm='conv';render();}},'Guardar só os totais'));
+ else a.append(h('p',{class:'mut'},'As cédulas serão apagadas para sempre. Confirmar?'),h('button',{class:'btn',onclick:convert},'Sim, guardar só os totais'),h('button',{class:'ghost',onclick:function(){S.confirm='';render();}},'Cancelar'));
+ return a;
+}
 function syncBallots(){
+ syncTotals(S.cid&&S.cid!=='__train'?S.cfg:null);
  var want=ballotsAllowed()?S.cid:null;
  if(bSub&&bSub.id!==want){bSub.off();bSub=null;S.ballots=[];}
  if(want&&!bSub&&!bWait){var id=want,off=db.collection(BP(id)).onSnapshot(function(s){if(S.cid===id){S.ballots=s.docs.map(function(d){return d.data();});render();}},function(e){if(bSub&&bSub.off===off){bSub=null;}bWait=setTimeout(function(){bWait=null;render();},4000);});bSub={id:id,off:off};}
@@ -589,7 +645,7 @@ function body(){
  if(rnd(c)!==S.lastRound){S.lastRound=rnd(c);S.digits='';S.mode='';S.picks=[];S.confirm='';}
  var fin=c.status==='closed'||phase(c)==='over';
  if(S.tv&&fin)return tvView(c);
- return [back(),S.cid==='__train'&&h('div',{class:'train'},h('b',{},'Modo treino. '),'Nada é registrado. Vote à vontade para aprender a urna.'),S.cid==='__train'&&S.trainDone?h('button',{class:'ghost',onclick:function(){S.trainDone=false;render();}},'Treinar de novo'):'',S.msg&&warn(S.msg),fin?[results(c),closing(c)]:openView(c)];
+ return [back(),S.cid==='__train'&&h('div',{class:'train'},h('b',{},'Modo treino. '),'Nada é registrado. Vote à vontade para aprender a urna.'),S.cid==='__train'&&S.trainDone?h('button',{class:'ghost',onclick:function(){S.trainDone=false;render();}},'Treinar de novo'):'',S.msg&&warn(S.msg),fin?[results(c),closing(c),convCard(c)]:openView(c)];
 }
 function render(){try{syncBallots();}catch(e){}var b;try{b=body();}catch(e){b=warn('Erro: '+e.message);}
  var bn=(S.brand&&S.brand.name)||'Urna do clube',dk=darkNow();

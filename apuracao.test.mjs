@@ -1,7 +1,7 @@
 // Testes das regras de apuração. Rode com:  npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {tally, finalistsFrom, irv, propResult, winnersOf, resText, all} from './apuracao.js';
+import {tally, finalistsFrom, irv, propResult, winnersOf, resText, all, zeroTot, rankKey, fromTot, toTot} from './apuracao.js';
 
 const cand = (n, sigla = '') => ({n, name: 'C' + n, sigla, party: '', vice: '', photo: null});
 const cfg = (extra) => Object.assign({question: 'Teste', expected: 15, status: 'closed', round: 1, seats: 1, votes: 1}, extra);
@@ -120,4 +120,28 @@ test('dois votos no mesmo candidato pela mesma pessoa: o segundo vira nulo', () 
   assert.equal(t.nu, 1);
   assert.equal(t.bl, 2);
   assert.equal(t.invalid, false);
+});
+
+test('voto secreto: totais nascem zerados só com as opções válidas', () => {
+  const c = cfg({cands: [cand('11'), cand('22'), cand('33')]});
+  assert.deepEqual(zeroTot(c, 1), {c0: 0, c1: 0, c2: 0, b: 0, n: 0});
+  assert.deepEqual(zeroTot(c, 2, [0, 2]), {c0: 0, c2: 0, b: 0, n: 0});
+  assert.deepEqual(zeroTot({...c, mode: 'rank'}, 1), {});
+  assert.equal(rankKey([2, 0, 2, -1]), '2_0');
+  assert.equal(rankKey([-1, -2]), 'b');
+});
+
+test('voto secreto: apurar pelos totais dá o mesmo resultado das cédulas', () => {
+  const tres = [cand('11'), cand('22'), cand('33')];
+  const casos = [
+    [cfg({cands: tres}), [0, 0, 1, 2, -1, -2, 150]],
+    [cfg({mode: 'prop', seats: 2, cands: [cand('0101', 'A'), cand('0102', 'A'), cand('1801', 'B')]}), [0, 1, 100, 100, 2, -1]],
+    [cfg({mode: 'rank', cands: tres}), [[0, 1, 2], [0, 1], [1, 2, 0], [2, 1, 0], [1, 0], [-1, -1]]],
+  ];
+  for (const [c, votos] of casos) {
+    const u = urna(votos), a = tally(c, 1, u.ballots, u.vdocs), t = toTot(c, 1, u.ballots);
+    const b = tally(c, 1, fromTot(c, 1, t), u.vdocs);
+    assert.deepEqual([b.counts, b.pv, b.total, b.bl + b.nu, b.invalid], [a.counts, a.pv, a.total, a.bl + a.nu, a.invalid]);
+    assert.deepEqual(winnersOf(c, b), winnersOf(c, a));
+  }
 });
